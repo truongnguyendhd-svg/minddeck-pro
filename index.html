@@ -22603,6 +22603,7 @@ table.ws-hist td { padding: 10px; border-bottom: 1px solid #f1f5f9; color: #3341
 </div>
 <!-- [EXTRACT DATA] dữ liệu 12 chủ đề gallery — PHẢI nạp TRƯỚC script chính (GALLERY_THEMES cần ngay) -->
 <script src="assets/js/gallery-data-v1.js"></script>
+<script src="assets/js/conv-audio-v1.js"></script>
 <script>
 // Lắng nghe và quản lý trạng thái rảnh (Idle/Suspended)
 window.lastUserActivity = Date.now();
@@ -27943,7 +27944,13 @@ window.unlockIOSAudio = function() {
 };
 
 // 3. HÀM PHÁT ÂM THANH BẤT TỬ (PHIÊN BẢN ĐÃ FIX LỖI TIẾNG NHẬT TRÊN IOS)
-window.safePlayAudio = function(text, rate = 0.85, onStartCb = null, onEndCb = null) {
+// [AUDIO-V2] Audio neural sinh sẵn (MP3) — như Duolingo/HelloChinese: mỗi câu hội thoại
+// có 1 file giọng neural, mỗi nhân vật một giọng riêng (Nanami nữ cho リン, Keita nam
+// cho 佐藤, Keita trầm cho 田中). safePlayAudio() tra bản đồ window.MD_AUDIO_TEXT
+// (assets/js/conv-audio-v1.js) TRƯỚC — phát file (giọng thật, tức thời, đồng nhất mọi
+// thiết bị, kể cả máy không có giọng Nhật trong TTS trình duyệt); không có file hoặc
+// file lỗi → tự rơi về TTS trình duyệt (safePlayTTS bên dưới) như cũ.
+window.safePlayTTS = function(text, rate = 0.85, onStartCb = null, onEndCb = null) {
     if (!('speechSynthesis' in window)) {
         showToast("Trình duyệt không hỗ trợ âm thanh.");
         if (onEndCb) onEndCb();
@@ -27984,6 +27991,45 @@ window.safePlayAudio = function(text, rate = 0.85, onStartCb = null, onEndCb = n
     setTimeout(() => {
         window.speechSynthesis.speak(window.globalUtterance);
     }, 50);
+};
+
+// --- [AUDIO-V2] Trình phát file audio neural (tái dùng 1 phần tử Audio: iOS mở
+// khoá 1 lần rồi đổi src thoải mái; playbackRate vẫn giữ cao độ tự nhiên) ---
+window.mdAudioEl = null;
+window.mdStopAudioFile = function () {
+    if (!window.mdAudioEl) return;
+    try { window.mdAudioEl.pause(); } catch (e) {}
+};
+window.mdPlayAudioFile = function (text, url, rate, onStartCb, onEndCb) {
+    if ('speechSynthesis' in window) { try { window.speechSynthesis.cancel(); } catch (e) {} }
+    if (!window.mdAudioEl) window.mdAudioEl = new Audio();
+    var a = window.mdAudioEl;
+    try { a.pause(); } catch (e) {}
+    a.onplay = null; a.onended = null; a.onerror = null;
+    var started = false, finished = false;
+    var fin = function () { if (finished) return; finished = true; if (onEndCb) onEndCb(); };
+    var fail = function (err) {
+        if (finished) return;
+        var nm = (err && err.name) || '';
+        if (nm === 'NotAllowedError') { fin(); return; } // bị chặn autoplay — bỏ lượt này
+        if (nm === 'AbortError') return;                 // lệnh phát mới đã huỷ lệnh cũ
+        finished = true;
+        try { delete window.MD_AUDIO_TEXT[text]; } catch (e) {} // đánh dấu file hỏng trong phiên
+        window.safePlayTTS(text, rate, onStartCb, onEndCb); // file lỗi → TTS trình duyệt
+    };
+    a.onplay = function () { if (!started) { started = true; if (onStartCb) onStartCb(); } };
+    a.onended = fin;
+    a.onerror = function () { fail(); }; // 404 / lỗi giải mã → fallback về TTS
+    a.preload = 'auto';
+    a.src = url;
+    try { a.preservesPitch = true; a.playbackRate = rate; } catch (e) {}
+    var pr = a.play();
+    if (pr && pr.catch) pr.catch(fail);
+};
+window.safePlayAudio = function (text, rate = 0.85, onStartCb = null, onEndCb = null) {
+    var url = window.MD_AUDIO_TEXT && window.MD_AUDIO_TEXT[text];
+    if (url) { window.mdPlayAudioFile(text, url, rate, onStartCb, onEndCb); return; }
+    window.safePlayTTS(text, rate, onStartCb, onEndCb);
 };
 // ========================================================
 // TRÌNH MỞ KHÓA ÂM THANH TOÀN CỤC (UNIVERSAL IOS UNLOCKER)
@@ -39397,6 +39443,7 @@ function cvlStopAuto() {
     const st = window.cvlAuto;
     st.on = false; clearTimeout(st.timer);
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    if (window.mdStopAudioFile) mdStopAudioFile();
     const ic = document.getElementById('cvlAutoIc'); if (ic) ic.textContent = 'play_circle';
     const lb = document.getElementById('cvlAutoLabel'); if (lb) lb.textContent = 'Nghe toàn bộ';
     Array.prototype.forEach.call(document.querySelectorAll('#cvlChatBody .cvl-bubble.say'), function (b) { b.classList.remove('say'); });
@@ -39553,6 +39600,7 @@ function cvlVideoPause() {
     if (!st) return;
     st.playing = false; clearTimeout(st.timer);
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    if (window.mdStopAudioFile) mdStopAudioFile();
     const ic = document.getElementById('cvlVideoPlayIc'); if (ic) ic.textContent = 'play_arrow';
 }
 function cvlVideoSpeak() {
@@ -39564,7 +39612,7 @@ function cvlVideoSpeak() {
     const go = function () { if (moved) return; moved = true; cvlVideoAdvance(); };
     /* Watchdog: nếu TTS không có giọng Nhật / không phát được (headless, iOS kẹt),
        câu vẫn tự chuyển sau thời gian ước lượng theo độ dài — player không bao giờ kẹt */
-    st.timer = setTimeout(go, Math.max(3000, L.jp.length * 230 + 800));
+    st.timer = setTimeout(go, Math.max(4000, L.jp.length * 320 + 2000));
     safePlayAudio(L.jp, 0.9, null, function () { clearTimeout(st.timer); go(); });
 }
 function cvlVideoAdvance() {
@@ -39674,7 +39722,7 @@ function cvlAutoStep() {
     }
     let moved = false;
     const go = function () { if (moved) return; moved = true; cvlAutoAdvance(); };
-    st.timer = setTimeout(go, Math.max(3000, L.jp.length * 230 + 800));
+    st.timer = setTimeout(go, Math.max(4000, L.jp.length * 320 + 2000));
     safePlayAudio(L.jp, 0.9, null, function () { clearTimeout(st.timer); go(); });
 }
 function cvlAutoAdvance() {
@@ -39771,6 +39819,7 @@ function cvlRecLine(i) {
         return;
     }
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    if (window.mdStopAudioFile) mdStopAudioFile();
     var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
     var sr = new SR();
     sr.lang = 'ja-JP';
@@ -39914,7 +39963,7 @@ function cvlRoleStep() {
         if (!cvlSpeechSupported()) {
             /* Trình duyệt không có nhận diện giọng nói → đọc câu mẫu rồi tự chuyển tiếp */
             if (hintTxt) hintTxt.textContent = 'Trình duyệt chưa hỗ trợ chấm điểm phát âm — nghe câu mẫu rồi tự chuyển tiếp.';
-            st.timer = setTimeout(cvlRoleAdvance, Math.max(3000, L.jp.length * 230 + 800));
+            st.timer = setTimeout(cvlRoleAdvance, Math.max(4000, L.jp.length * 320 + 2000));
             safePlayAudio(L.jp, 0.9, null, function () { clearTimeout(st.timer); cvlRoleAdvance(); });
         }
         return;
@@ -39927,7 +39976,7 @@ function cvlRoleStep() {
     }
     var moved = false;
     var go = function () { if (moved) return; moved = true; cvlRoleAdvance(); };
-    st.timer = setTimeout(go, Math.max(3000, L.jp.length * 230 + 800)); /* watchdog chống kẹt khi không có giọng */
+    st.timer = setTimeout(go, Math.max(4000, L.jp.length * 320 + 2000)); /* watchdog chống kẹt khi không có giọng */
     safePlayAudio(L.jp, 0.9, null, function () { clearTimeout(st.timer); go(); });
 }
 function cvlRoleAdvance() {
@@ -39968,6 +40017,7 @@ function cvlStopRole(byUser) {
     var lb = document.getElementById('cvlRoleLabel'); if (lb) lb.textContent = 'Nhập vai';
     cvlRoleSheet(false);
     if ('speechSynthesis' in window) window.speechSynthesis.cancel();
+    if (window.mdStopAudioFile) mdStopAudioFile();
     if (byUser) showToast('Đã dừng nhập vai.');
 }
 
