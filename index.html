@@ -17590,6 +17590,16 @@ body.conv-mode #conversationPage { padding-top: calc(10px + env(safe-area-inset-
 .cvl-viewtools { display: flex; gap: 8px; flex-wrap: wrap; margin-left: auto; }
 /* tiêu đề chiếm phần còn lại, đẩy nhóm nút sang mép phải */
 .cvl-viewbar .cvl-viewtitle { flex: 1; min-width: 150px; }
+/* [SỬA USER] viewbar THÀNH HEADER khi cuộn — JS toggle class .cvl-stuck (scrollY > 8px):
+     nền trắng đục + hairline 1px dưới + shadow nhẹ như header app; ẩn phụ đề (span),
+     title 17px → thanh cao gọn ~44px chuẩn nav bar iOS — phù hợp app PWA trên iPhone. */
+.cvl-viewbar.cvl-stuck {
+    background: #ffffff;
+    box-shadow: 0 1px 0 #e8edf3, 0 4px 14px rgba(15, 23, 42, 0.05);
+    padding: 4px 0;
+}
+.cvl-viewbar.cvl-stuck .cvl-viewtitle span { display: none; }
+.cvl-viewbar.cvl-stuck .cvl-viewtitle b { font-size: 17px; letter-spacing: -0.2px; }
 .cvl-viewtitle { line-height: 1.25; min-width: 0; }
 .cvl-viewtitle b { display: block; font-size: 19px; font-weight: 800; color: #0f172a; letter-spacing: -0.3px; }
 .cvl-viewtitle span { display: block; font-size: 12px; font-weight: 700; color: #64748b; margin-top: 3px; }
@@ -18131,6 +18141,12 @@ body.conv-mode #conversationPage { padding-top: calc(10px + env(safe-area-inset-
     .cvl-word-save { order: 5; margin-left: 0; }
     .cvl-viewtools { gap: 6px; }
     .cvl-tool-btn { padding: 8px 11px; font-size: 12px; }
+    /* [SỬA USER] mobile khi .cvl-stuck: header gọn 1 HÀNG ~44px như nav bar iOS —
+         nút công cụ bỏ chữ chỉ còn icon, title min-width 0 co theo chỗ trống */
+    .cvl-viewbar.cvl-stuck { flex-wrap: nowrap; row-gap: 0; }
+    .cvl-viewbar.cvl-stuck .cvl-viewtitle { min-width: 0; }
+    .cvl-viewbar.cvl-stuck .cvl-tool-btn { padding: 8px; }
+    .cvl-viewbar.cvl-stuck .cvl-tool-btn span:not(.material-symbols-outlined) { display: none; }
 }
 
 
@@ -40635,6 +40651,28 @@ function cvlToggleGlobalKana() {
     const btn = document.getElementById('cvlKanaBtn'); if (btn) btn.classList.toggle('on', window.cvlShowKana);
     Array.prototype.forEach.call(document.querySelectorAll('#cvlChatBody .cvl-bubble'), function (b) { b.classList.toggle('showkana', window.cvlShowKana); });
 }
+
+/* ================= [SỬA USER] VIEWBAR THÀNH HEADER KHI CUỘN .cvl-view =================
+   Cuộn trang qua 8px → mọi .cvl-viewbar thêm class .cvl-stuck: nền trắng đục + hairline
+   dưới + ẩn phụ đề, cao gọn ~44px như nav bar iOS (mobile: nút chỉ còn icon, 1 hàng) —
+   chuẩn app PWA trên iPhone. Về đầu trang → tự trả lại diện mạo thường.
+   Wrap các hàm mở view để sync state đúng ngay khi đổi màn (không cần chờ scroll). */
+(function () {
+    function cvlVBStuckSync() {
+        const stuck = (window.scrollY || window.pageYOffset || 0) > 8;
+        document.querySelectorAll('.cvl-viewbar').forEach(function (b) { b.classList.toggle('cvl-stuck', stuck); });
+    }
+    let cvlVBTick = false;
+    window.addEventListener('scroll', function () {
+        if (cvlVBTick) return; cvlVBTick = true;
+        requestAnimationFrame(function () { cvlVBStuckSync(); cvlVBTick = false; });
+    }, { passive: true });
+    ['cvlOpenTask', 'cvlModeOpen', 'cvlBackToLesson', 'showConversationPage'].forEach(function (fn) {
+        const orig = window[fn];
+        if (typeof orig !== 'function') return;
+        window[fn] = function () { const r = orig.apply(this, arguments); requestAnimationFrame(cvlVBStuckSync); return r; };
+    });
+})();
 
 /* ================= [HT8] GHI ÂM CHẤM ĐIỂM PHÁT ÂM + NHẬP VAI =================
    (1) Nút mic .cvl-brec cạnh nút loa .cvl-bplay mở MODAL Luyện phát âm:
