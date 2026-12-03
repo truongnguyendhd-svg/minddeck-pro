@@ -17648,6 +17648,28 @@ body.conv-mode #conversationPage { padding-top: calc(10px + env(safe-area-inset-
 .cvl-word-vi { flex: 1; min-width: 0; font-size: 13.5px; font-weight: 600; color: #334155; line-height: 1.4; }
 .cvl-word-ic { margin-left: auto; color: #e8991d; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
 .cvl-word-ic .material-symbols-outlined { font-size: 19px; }
+
+/* [SỬA USER] icon lưu (bookmark) bên phải nút nghe trên từng thẻ từ vựng */
+.cvl-word-save {
+    flex-shrink: 0; margin-left: 2px; width: 32px; height: 32px; border-radius: 10px;
+    display: flex; align-items: center; justify-content: center;
+    color: #cbd5e1; cursor: pointer; transition: 0.15s; -webkit-tap-highlight-color: transparent;
+}
+.cvl-word-save .material-symbols-outlined { font-size: 20px; }
+.cvl-word-save:hover { background: #fef3c7; color: #d97706; }
+.cvl-word-save.sel { background: #f59e0b; color: #ffffff; box-shadow: 0 3px 8px rgba(245, 158, 11, 0.35); }
+.cvl-word-save.sel .material-symbols-outlined { font-variation-settings: 'FILL' 1; }
+/* [SỬA USER] badge "chọn X thẻ để lưu" trên #cvlWordCount (bấm = lưu vào bộ bài) */
+#cvlWordCount.cvl-badge {
+    display: inline-flex; align-items: center; gap: 5px;
+    background: linear-gradient(135deg, #f59e0b, #f97316); color: #ffffff;
+    border-radius: 999px; padding: 4px 12px; cursor: pointer; font-weight: 800; font-size: 11.5px;
+    box-shadow: 0 3px 10px rgba(245, 158, 11, 0.4);
+    transition: 0.18s; animation: cvlBadgePop 0.22s ease;
+}
+#cvlWordCount.cvl-badge:hover { filter: brightness(1.06); transform: translateY(-1px); }
+#cvlWordCount.cvl-badge .material-symbols-outlined { font-size: 14px; }
+@keyframes cvlBadgePop { from { transform: scale(0.9); opacity: 0; } to { transform: scale(1); opacity: 1; } }
 .cvl-gram {
     background: #ffffff; border: 1px solid #eef2f7; border-radius: 16px;
     padding: 14px 16px; margin-bottom: 12px; box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
@@ -18085,6 +18107,7 @@ body.conv-mode #conversationPage { padding-top: calc(10px + env(safe-area-inset-
     .cvl-word { flex-wrap: wrap; }
     .cvl-word-vi { flex-basis: 100%; order: 3; padding-left: 2px; }
     .cvl-word-ic { order: 4; }
+    .cvl-word-save { order: 5; margin-left: 0; }
     .cvl-toolbar { gap: 6px; }
     .cvl-tool-btn { padding: 8px 11px; font-size: 12px; }
 }
@@ -21395,16 +21418,16 @@ table.ws-hist td { padding: 10px; border-bottom: 1px solid #f1f5f9; color: #3341
         <div class="cvl-viewtitle"><b>Từ và ngữ pháp</b><span id="cvlVocabSub">15 từ vựng · 6 mẫu câu N3 trong hội thoại</span></div>
     </div>
     <div class="cvl-sec-row">
-        <div class="cvl-sec-label"><span class="material-symbols-outlined">style</span>TỪ VỰNG CHỦ ĐỀ</div>
-        <span class="cvl-count" id="cvlWordCount">15 từ</span>
+        <!-- [SỬA USER] số đếm (X) đưa lên nhãn .cvl-sec-label; #cvlWordCount giờ là badge "chọn X thẻ để lưu" -->
+        <div class="cvl-sec-label" id="cvlWordLabel"><span class="material-symbols-outlined">style</span>TỪ VỰNG CHỦ ĐỀ</div>
+        <span class="cvl-count" id="cvlWordCount" style="display: none;" title="Lưu các thẻ đã chọn vào bộ bài Flashcard"></span>
     </div>
     <div id="cvlWordList"></div>
     <div class="cvl-sec-row">
-        <div class="cvl-sec-label"><span class="material-symbols-outlined">auto_stories</span>NGỮ PHÁP TRONG HỘI THOẠI</div>
-        <span class="cvl-count" id="cvlGramCount">6 mẫu câu</span>
+        <div class="cvl-sec-label" id="cvlGramLabel"><span class="material-symbols-outlined">auto_stories</span>NGỮ PHÁP TRONG HỘI THOẠI</div>
     </div>
     <div id="cvlGramList"></div>
-    <p class="cvl-vnote">Bấm từng dòng từ vựng để nghe phát âm bằng giọng đọc tiếng Nhật.</p>
+    <p class="cvl-vnote">Bấm từng dòng từ vựng để nghe phát âm; chọn icon lưu (bookmark) để đánh dấu thẻ, rồi bấm badge "chọn X thẻ để lưu" để đưa các thẻ đã chọn vào bộ bài Flashcard.</p>
     <button type="button" class="cvl-complete-btn" id="cvlVocabDoneBtn" onclick="cvlCompleteTask('vocab')"><span class="material-symbols-outlined">check_circle</span><span>Đánh dấu đã học xong</span></button>
     <div class="cvl-done-note hidden" id="cvlVocabDoneNote"><span class="material-symbols-outlined">check_circle</span><span>Nhiệm vụ "Từ và ngữ pháp" đã hoàn thành</span></div>
 </div>
@@ -40404,16 +40427,20 @@ function cvlVocabOpen() {
 }
 function cvlVocabRender() {
     const d = cvlData(); if (!d) return;
-    document.getElementById('cvlWordCount').textContent = d.words.length + ' từ';
+    /* [SỬA USER] số đếm chuyển lên nhãn mục; #cvlWordCount chỉ còn làm badge chọn-lưu */
+    document.getElementById('cvlWordLabel').innerHTML = '<span class="material-symbols-outlined">style</span>TỪ VỰNG CHỦ ĐỀ (' + d.words.length + ')';
+    document.getElementById('cvlGramLabel').innerHTML = '<span class="material-symbols-outlined">auto_stories</span>NGỮ PHÁP TRONG HỘI THOẠI (' + d.grammar.length + ')';
+    window.cvlSaveSel = {};
+    cvlSyncSaveBadge();
     document.getElementById('cvlWordList').innerHTML = d.words.map(function (w, i) {
         return '<button type="button" class="cvl-word" onclick="cvlSpeakWord(' + i + ')" title="Nghe phát âm: ' + escapeHTML(w.jp) + '" aria-label="Nghe phát âm ' + escapeHTML(w.jp) + '">' +
             '<span class="cvl-word-jp">' + escapeHTML(w.jp) + '</span>' +
             '<span class="cvl-word-kana">' + escapeHTML(w.kana) + '</span>' +
             '<span class="cvl-word-vi">' + escapeHTML(w.vi) + '</span>' +
             '<span class="cvl-word-ic"><span class="material-symbols-outlined">volume_up</span></span>' +
+            '<span class="cvl-word-save" id="cvlWSave' + i + '" role="button" tabindex="0" onclick="event.stopPropagation(); cvlToggleSaveWord(' + i + ')" onkeydown="if (event.key === \'Enter\') { event.stopPropagation(); cvlToggleSaveWord(' + i + '); }" title="Chọn thẻ để lưu vào bộ bài Flashcard" aria-label="Chọn lưu thẻ ' + escapeHTML(w.jp) + '"><span class="material-symbols-outlined">bookmark</span></span>' +
         '</button>';
     }).join('');
-    document.getElementById('cvlGramCount').textContent = d.grammar.length + ' mẫu câu';
     document.getElementById('cvlGramList').innerHTML = d.grammar.map(function (g) {
         return '<div class="cvl-gram">' +
             '<p class="cvl-gram-t">' + escapeHTML(g.t) + '</p>' +
@@ -40427,6 +40454,56 @@ function cvlVocabRender() {
 function cvlSpeakWord(i) {
     const d = cvlData();
     if (d && d.words[i]) safePlayAudio(d.words[i].jp, 0.85);
+}
+
+/* ================= [SỬA USER] CHỌN THẺ TỪ VỰNG LƯU VÀO BỘ BÀI =================
+   Mỗi dòng từ vựng có icon bookmark (bên phải nút nghe). Bấm icon = chọn/
+   bỏ chọn thẻ; #cvlWordCount hiện badge "chọn X thẻ để lưu"; bấm badge
+   mở modal Lưu thẻ hàng loạt (cùng luồng bulk-save Kanji: chọn bộ bài đích
+   hoặc tạo bộ mới) rồi lưu qua RPC bulk_insert_cards_safe. ================== */
+function cvlToggleSaveWord(i) {
+    const d = cvlData(); if (!d || !d.words[i]) return;
+    window.cvlSaveSel = window.cvlSaveSel || {};
+    if (window.cvlSaveSel[i]) { delete window.cvlSaveSel[i]; } else { window.cvlSaveSel[i] = true; }
+    const ic = document.getElementById('cvlWSave' + i);
+    if (ic) ic.classList.toggle('sel', !!window.cvlSaveSel[i]);
+    cvlSyncSaveBadge();
+}
+function cvlSyncSaveBadge() {
+    const el = document.getElementById('cvlWordCount');
+    if (!el) return;
+    const n = Object.keys(window.cvlSaveSel || {}).length;
+    if (n > 0) {
+        el.classList.add('cvl-badge');
+        el.style.display = 'inline-flex';
+        el.innerHTML = '<span class="material-symbols-outlined">save</span>chọn ' + n + ' thẻ để lưu';
+        el.onclick = function () { cvlSaveSelectedWords(); };
+    } else {
+        el.classList.remove('cvl-badge');
+        el.style.display = 'none';
+        el.innerHTML = '';
+        el.onclick = null;
+    }
+}
+function cvlSaveSelectedWords() {
+    const n = Object.keys(window.cvlSaveSel || {}).length;
+    if (!n) return;
+    if (!currentUser) return customAlert("Vui lòng đăng nhập để lưu thẻ!", "⚠️");
+    const d = cvlData(); if (!d) return;
+    /* map về đúng shape của luồng bulk-save Kanji: word/reading/meaning */
+    tempBulkVocabData = d.words.filter(function (w, i) { return window.cvlSaveSel[i]; }).map(function (w) {
+        return { word: w.jp, reading: w.kana, meaning: w.vi, hv: '', example: '' };
+    });
+    document.getElementById('bskCount').innerText = tempBulkVocabData.length;
+    document.getElementById('bskKanji').innerText = d.title;
+    document.getElementById('bulkSaveKanjiModal').style.display = 'flex';
+    window.cvlBulkSavePending = true;
+    loadCustomDeckList('bskDeckContainer', 'bskDeckSelect', 'bskDeckText', 'bskDeckOptions', 'flashcard');
+}
+function cvlClearWordSelection() {
+    window.cvlSaveSel = {};
+    document.querySelectorAll('#cvlWordList .cvl-word-save.sel').forEach(function (s) { s.classList.remove('sel'); });
+    cvlSyncSaveBadge();
 }
 
 /* ================= [HT7.7] NHIỆM VỤ 3 — HỌC HỘI THOẠI (màn chính, kiểu LINE) ================= */
@@ -46370,6 +46447,11 @@ async function confirmBulkSaveKanji() {
         }
 
         closeModal('bulkSaveKanjiModal');
+        /* [SỬA USER] luồng lưu thẻ hội thoại: lưu xong xoá chọn + ẩn badge */
+        if (window.cvlBulkSavePending) {
+            window.cvlBulkSavePending = false;
+            if (typeof cvlClearWordSelection === 'function') cvlClearWordSelection();
+        }
         
         if (dbResult.duplicate_words.length > 0) {
             const skippedWords = dbResult.duplicate_words.slice(0, 5).join(', ');
