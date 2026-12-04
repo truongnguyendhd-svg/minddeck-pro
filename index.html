@@ -17596,6 +17596,19 @@ body.conv-mode #conversationPage { padding-top: calc(10px + env(safe-area-inset-
     position: absolute; top: 11px; left: 11px; padding: 5px 11px;
     border-radius: 999px; background: rgba(15, 23, 42, 0.55); backdrop-filter: blur(4px);
     color: #ffffff; font-size: 10.5px; font-weight: 800; letter-spacing: 0.3px; line-height: normal;
+    /* [CVL] chip tên cảnh: mặc định thu gọn đúng 1 dòng (cắt "…" khi dài),
+       không tràn khỏi ảnh — bấm vào chip mới mở full nội dung */
+    box-sizing: border-box; max-width: calc(100% - 22px);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    cursor: pointer; -webkit-tap-highlight-color: transparent;
+    transition: background 0.2s, border-radius 0.2s;
+}
+.cvl-vscene-chip.open {
+    white-space: normal; text-overflow: clip;
+    border-radius: 12px; background: rgba(15, 23, 42, 0.8);
+    padding: 8px 12px; line-height: 1.55;
+    /* mở full nhưng không tràn xuống vùng phụ đề đáy ảnh — vượt quá thì cuộn trong chip */
+    max-height: calc(100% - 110px); overflow-y: auto; scrollbar-width: thin;
 }
 .cvl-vsub { position: absolute; left: 14px; right: 14px; bottom: 12px; color: #ffffff; line-height: normal; }
 .cvl-vwho {
@@ -21453,7 +21466,7 @@ table.ws-hist td { padding: 10px; border-bottom: 1px solid #f1f5f9; color: #3341
         <div class="cvl-vstage">
             <img id="cvlVideoImg" src="" alt="Cảnh phim minh hoạ hội thoại" decoding="async" width="1152" height="864">
             <div class="cvl-vshade"></div>
-            <span class="cvl-vscene-chip" id="cvlVideoScene">Cảnh 1</span>
+            <span class="cvl-vscene-chip" id="cvlVideoScene" role="button" tabindex="0" aria-expanded="false" onclick="cvlSceneChipToggle()" onkeydown="cvlSceneChipKey(event)" title="Chạm để mở / thu gọn mô tả cảnh">Cảnh 1</span>
             <div class="cvl-vsub">
                 <span class="cvl-vwho" id="cvlVideoWho"></span>
                 <p class="cvl-vjp" id="cvlVideoJp"></p>
@@ -40966,8 +40979,32 @@ function cvlVideoOpen() {
     window.cvlVideo = { i: 0, playing: false, timer: null };
     cvlVideoRender();
     cvlShowView('video');
+    cvlSceneChipCap();   /* view vừa hiện — đo chỗ trống phía trên phụ đề cho chip */
     cvlSyncDoneButtons();
 }
+/* ---------- [CVL] chip tên cảnh (cvl-vscene-chip): mặc định thu gọn 1 dòng,
+       bấm mở full nội dung / bấm lần nữa thu lại; đổi cảnh → tự thu gọn.
+       Mở full bị cap chiều cao động tới sát đỉnh vùng phụ đề (không bao giờ
+       đè phụ đề) — dài quá thì cuộn bên trong chip. ---------- */
+function cvlSceneChipCap() {
+    const el = document.getElementById('cvlVideoScene'); if (!el) return;
+    const stage = document.querySelector('#cvlVideoView .cvl-vstage');
+    const sub = document.querySelector('#cvlVideoView .cvl-vsub');
+    if (!stage || !sub || !stage.offsetWidth) return;   /* view đang ẩn — bỏ qua đo */
+    const st = stage.getBoundingClientRect(), sb = sub.getBoundingClientRect();
+    const allowed = Math.max(56, sb.top - (st.top + el.offsetTop) - 12);
+    el.style.maxHeight = allowed + 'px';
+}
+function cvlSceneChipToggle() {
+    const el = document.getElementById('cvlVideoScene'); if (!el) return;
+    const open = el.classList.toggle('open');
+    el.setAttribute('aria-expanded', open ? 'true' : 'false');
+    cvlSceneChipCap();
+}
+function cvlSceneChipKey(ev) {
+    if (ev && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); cvlSceneChipToggle(); }
+}
+window.addEventListener('resize', cvlSceneChipCap);
 function cvlVideoRender() {
     const d = cvlData(); if (!d) return;
     const st = window.cvlVideo, L = d.lines[st.i];
@@ -40975,7 +41012,13 @@ function cvlVideoRender() {
     const img = document.getElementById('cvlVideoImg');
     if (img.getAttribute('src') !== sc.img) img.src = sc.img;
     img.alt = 'Cảnh phim minh hoạ: ' + sc.label;
-    document.getElementById('cvlVideoScene').textContent = sc.label;
+    const vsc = document.getElementById('cvlVideoScene');
+    if (vsc.textContent !== sc.label) {   /* sang cảnh mới → chip reset về 1 dòng */
+        vsc.textContent = sc.label;
+        vsc.classList.remove('open');
+        vsc.setAttribute('aria-expanded', 'false');
+    }
+    cvlSceneChipCap();   /* phụ đề mỗi câu cao khác nhau → đo lại chỗ trống cho chip */
     const c = CVL_CHARS[L.who] || {};
     document.getElementById('cvlVideoWho').textContent = c.jp + ' · ' + c.vi;
     document.getElementById('cvlVideoJp').textContent = L.jp;
