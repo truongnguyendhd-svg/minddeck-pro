@@ -17610,7 +17610,15 @@ body.conv-mode #conversationPage { padding-top: calc(10px + env(safe-area-inset-
     /* mở full nhưng không tràn xuống vùng phụ đề đáy ảnh — vượt quá thì cuộn trong chip */
     max-height: calc(100% - 110px); overflow-y: auto; scrollbar-width: thin;
 }
-.cvl-vsub { position: absolute; left: 14px; right: 14px; bottom: 12px; color: #ffffff; line-height: normal; }
+.cvl-vsub {
+    position: absolute; left: 14px; right: 14px; bottom: 12px; color: #ffffff; line-height: normal;
+    /* [CVL-WHO] panel mờ kiểu text-window visual novel: khi chân dung nhân vật
+       nổi lên từ đáy, phần thân dưới sau panel vẫn đọc rõ phụ đề */
+    padding: 10px 14px 12px; border-radius: 16px;
+    background: rgba(15, 23, 42, 0.55);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+}
 .cvl-vwho {
     display: inline-block; margin-bottom: 6px; padding: 3px 10px; border-radius: 999px;
     background: rgba(255, 255, 255, 0.24); backdrop-filter: blur(4px);
@@ -17618,6 +17626,40 @@ body.conv-mode #conversationPage { padding-top: calc(10px + env(safe-area-inset-
 }
 .cvl-vjp { margin: 0; font-size: 17px; font-weight: 700; line-height: 1.4; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.55); }
 .cvl-vvi { margin: 4px 0 0 0; font-size: 12.5px; font-weight: 500; line-height: 1.45; opacity: 0.92; }
+/* --- [CVL-WHO] chân dung nửa người của nhân vật đang nói (nâng cấp cvl-vwho):
+     khi đổi người nói, chân dung cũ chìm xuống, chân dung mới nổi lên từ đáy
+     ảnh ở vị trí TRÁI / GIỮA / PHẢI tuỳ nhân vật (không cố định bên trái). --- */
+.cvl-vpop {
+    position: absolute; bottom: 0; pointer-events: none; opacity: 0; height: auto;
+    transition: bottom 0.25s ease;   /* [CVL-WHO] đổi độ nâng theo phụ đề một cách mượt */
+    filter: drop-shadow(0 14px 24px rgba(15, 23, 42, 0.38));
+    -webkit-mask-image: linear-gradient(180deg, #000 90%, transparent 100%);
+    mask-image: linear-gradient(180deg, #000 90%, transparent 100%);
+}
+/* độ rộng/cao theo ID để thắng `.cvl-vstage img { width: 100% }` (specificity 1,0,0 > 0,1,1).
+   Cao 58% chiều cao sân khấu → đầu nhân vật luôn ở 42% trên cùng, kích thước ổn định
+   mọi viewport; vị trí đáy do JS tự nâng khi khối phụ đề quá cao (text dài). */
+#cvlVideoPop { width: auto; height: 58%; }
+.cvl-vpop.pos-left { left: 4%; }
+.cvl-vpop.pos-center { left: 50%; translate: -50% 0; }
+.cvl-vpop.pos-right { right: 4%; }
+.cvl-vpop.show { animation: cvlPopIn 0.42s cubic-bezier(0.18, 0.9, 0.32, 1.14) forwards; }
+.cvl-vpop.out { animation: cvlPopOut 0.2s ease forwards; }
+@keyframes cvlPopIn {
+    from { transform: translateY(46px) scale(0.94); opacity: 0; }
+    60% { opacity: 1; }
+    to { transform: translateY(0) scale(1); opacity: 1; }
+}
+@keyframes cvlPopOut {
+    to { transform: translateY(44px) scale(0.95); opacity: 0; }
+}
+@media (max-width: 480px) {
+    #cvlVideoPop { width: auto; height: 62%; }
+}
+@media (prefers-reduced-motion: reduce) {
+    .cvl-vpop.show { animation: cvlPopIn 0.01s forwards; }
+    .cvl-vpop.out { animation: none; opacity: 0; }
+}
 .cvl-vprog { height: 6px; border-radius: 999px; background: #e2e8f0; margin-top: 14px; overflow: hidden; }
 .cvl-vprog i { display: block; height: 100%; width: 0; border-radius: 999px; background: linear-gradient(90deg, #f0a63a, #e8991d); transition: width 0.3s; }
 .cvl-vctrl { display: flex; align-items: center; gap: 10px; margin-top: 14px; }
@@ -21465,6 +21507,10 @@ table.ws-hist td { padding: 10px; border-bottom: 1px solid #f1f5f9; color: #3341
     <div class="cvl-video">
         <div class="cvl-vstage">
             <img id="cvlVideoImg" src="" alt="Cảnh phim minh hoạ hội thoại" decoding="async" width="1152" height="864">
+            <!-- [CVL-WHO] chân dung nửa người nhân vật đang nói — nổi lên từ đáy ảnh.
+                 Đứng TRƯỚC .cvl-vshade trong DOM để lớp gradient tối phủ cả nhân vật
+                 như phủ cả cảnh: chân dung hoà vào phim, vùng phụ đề vẫn đọc rõ. -->
+            <img class="cvl-vpop" id="cvlVideoPop" alt="" decoding="async" />
             <div class="cvl-vshade"></div>
             <span class="cvl-vscene-chip" id="cvlVideoScene" role="button" tabindex="0" aria-expanded="false" onclick="cvlSceneChipToggle()" onkeydown="cvlSceneChipKey(event)" title="Chạm để mở / thu gọn mô tả cảnh">Cảnh 1</span>
             <div class="cvl-vsub">
@@ -39751,6 +39797,28 @@ const CVL_CHARS = {
     all:    { jp: '全員',     vi: 'Cả nhóm',                 av: '全', color: '#e8991d', right: false }
 };
 
+/* [CVL-WHO] chân dung nửa người + vị trí nổi (trái/giữa/phải) của nhân vật đang nói
+   trong màn "Xem video". 'all' (cả nhóm đồng thanh) không có ảnh — chỉ chip tên. */
+const CVL_WHO_IMG = {
+    rin:    'assets/img/cvl-who-rin.png',
+    satou:  'assets/img/cvl-who-satou.png',
+    tanaka: 'assets/img/cvl-who-tanaka.png',
+    neko:   'assets/img/cvl-who-neko.png',
+    yuki:   'assets/img/cvl-who-yuki.png',
+    min:    'assets/img/cvl-who-min.png',
+    buchou: 'assets/img/cvl-who-buchou.png',
+    tenin:  'assets/img/cvl-who-tenin.png',
+    masuta: 'assets/img/cvl-who-masuta.png',
+    shokuin: 'assets/img/cvl-who-shokuin.png',
+    ekiin:  'assets/img/cvl-who-ekiin.png',
+    omawari: 'assets/img/cvl-who-omawari.png'
+};
+const CVL_WHO_POS = {   /* đa dạng vị trí theo nhân vật — không cố định bên trái */
+    rin: 'right', satou: 'left', tanaka: 'center', neko: 'center', yuki: 'left',
+    min: 'left', buchou: 'center', tenin: 'right', masuta: 'left',
+    shokuin: 'left', ekiin: 'right', omawari: 'center'
+};
+
 const CONV_LESSON_DATA = {
     bounenkai: {
         title: 'Tiệc tất niên 2026',
@@ -42006,8 +42074,8 @@ function cvlSyncDoneButtons() {
 /* ================= [HT7.5] NHIỆM VỤ 1 — XEM VIDEO (player cảnh hội thoại + TTS) ================= */
 function cvlVideoOpen() {
     window.cvlVideo = { i: 0, playing: false, timer: null };
+    cvlShowView('video');   /* [CVL-WHO] hiện view TRƯỚC khi render — cvlSetWhoPop đo đúng chiều cao panel phụ đề để nâng chân dung */
     cvlVideoRender();
-    cvlShowView('video');
     cvlSceneChipCap();   /* view vừa hiện — đo chỗ trống phía trên phụ đề cho chip */
     cvlSyncDoneButtons();
 }
@@ -42034,6 +42102,60 @@ function cvlSceneChipKey(ev) {
     if (ev && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); cvlSceneChipToggle(); }
 }
 window.addEventListener('resize', cvlSceneChipCap);
+/* [CVL-WHO] tính và đặt độ nâng đáy chân dung: nếu khối phụ đề (text dài)
+   lấn vào vùng mặt (≈27% đỉnh chân dung) thì nâng chân dung lên trên mép
+   phụ đề + 8px; thường lift = 0 (chân dung đứng sát đáy ảnh). */
+function cvlWhoLift(el) {
+    const stg = document.querySelector('#cvlVideoView .cvl-vstage');
+    const sub = document.querySelector('#cvlVideoView .cvl-vsub');
+    let lift = 0;
+    if (stg && sub && sub.offsetHeight > 4) {
+        const sr = stg.getBoundingClientRect();
+        const ur = sub.getBoundingClientRect();
+        const hPct = window.matchMedia('(max-width: 480px)').matches ? 0.62 : 0.58;
+        const pH = hPct * sr.height;                     /* cao chân dung theo CSS */
+        const faceBottom = (sr.height - pH) + 0.27 * pH; /* đáy vùng mặt khi bottom:0 */
+        const need = faceBottom - (ur.top - sr.top - 8); /* mặt phải cao hơn mép phụ đề 8px */
+        if (need > 0) lift = Math.min(Math.ceil(need), Math.max(0, Math.round(sr.height - pH - 8)));
+    }
+    el.style.bottom = lift > 0 ? lift + 'px' : '0px';
+}
+/* [CVL-WHO] khi đổi người nói: chân dung cũ chìm xuống, chân dung của nhân vật
+   mới nổi lên từ đáy ảnh ở vị trí trái/giữa/phải. Cùng nhân vật nói tiếp câu
+   sau → giữ nguyên chân dung (không nhấp nháy) nhưng vẫn đo lại lift vì
+   khối phụ đề mỗi câu cao khác nhau. 'all' → ẩn chân dung. */
+function cvlSetWhoPop(whoKey, c) {
+    const el = document.getElementById('cvlVideoPop'); if (!el) return;
+    const src = CVL_WHO_IMG[whoKey] || '';
+    if (!src) {   /* 'all' (cả nhóm đồng thanh) hoặc chưa có ảnh → ẩn chân dung */
+        if (el.classList.contains('show')) { el.classList.remove('show'); el.classList.add('out'); }
+        el.dataset.who = '';
+        return;
+    }
+    if (el.dataset.who === whoKey && el.classList.contains('show')) {   /* cùng người nói tiếp */
+        cvlWhoLift(el);   /* nhưng phụ đề mỗi câu cao khác nhau → đo lại độ nâng */
+        return;
+    }
+    const apply = function () {
+        el._popT = 0;
+        el.classList.remove('out');
+        el.dataset.who = whoKey;
+        el.src = src;
+        el.alt = 'Chân dung ' + ((c || {}).jp || whoKey);
+        el.className = 'cvl-vpop pos-' + (CVL_WHO_POS[whoKey] || 'center');
+        cvlWhoLift(el);                    /* nâng chân dung khỏi khối phụ đề nếu text dài */
+        void el.offsetWidth;               /* ép reset animation rồi bật lại */
+        el.classList.add('show');
+    };
+    if (el._popT) { clearTimeout(el._popT); el._popT = 0; }   /* chống race khi bấm seek nhanh */
+    if (el.classList.contains('show')) {
+        el.classList.remove('show');
+        el.classList.add('out');           /* chìm xuống rồi mới đổi chân dung */
+        el._popT = setTimeout(apply, 200);
+    } else {
+        apply();
+    }
+}
 function cvlVideoRender() {
     const d = cvlData(); if (!d) return;
     const st = window.cvlVideo, L = d.lines[st.i];
@@ -42054,6 +42176,7 @@ function cvlVideoRender() {
     document.getElementById('cvlVideoVi').textContent = L.vi;
     document.getElementById('cvlVideoCount').textContent = (st.i + 1) + ' / ' + d.lines.length;
     document.getElementById('cvlVideoProgFill').style.width = Math.round(((st.i + 1) / d.lines.length) * 100) + '%';
+    cvlSetWhoPop(L.who, c);   /* [CVL-WHO] gọi SAU khi text phụ đề đã vào → đo đúng chiều cao panel để nâng chân dung */
 }
 function cvlVideoSeek(dir) {
     const d = cvlData(); if (!d) return;
