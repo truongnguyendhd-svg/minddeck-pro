@@ -17637,6 +17637,26 @@ body.conv-mode #conversationPage { padding-top: calc(10px + env(safe-area-inset-
     left: clamp(10px, 2.19cqw, 14px); right: clamp(10px, 2.19cqw, 14px); bottom: clamp(9px, 1.88cqw, 12px);
     padding: clamp(9px, 1.88cqw, 12px) clamp(10px, 2.19cqw, 14px) clamp(10px, 2.03cqw, 13px);
     border-radius: clamp(12px, 2.5cqw, 16px);
+    /* [CVL-WHO v5 — SỬA USER] cao tối đa 1/3 sân khấu — phụ đề dài không dồn
+       panel cao che kín ảnh nữa mà CUỘN NGĂM bên trong panel (thanh cuộn mảnh,
+       không nảy sang trang — overscroll contain). % max-height tính theo chiều
+       cao chứa khối .cvl-vstage. */
+    max-height: 33.333%; overflow-y: auto; scrollbar-width: thin;
+    overscroll-behavior: contain; -webkit-overflow-scrolling: touch;
+    box-sizing: border-box;   /* cap cho TOÀN panel (content+padding+border) — mặc định content-box sẽ cap 90px content rồi cộng padding thành 111px ≈ 41% sân khấu */
+}
+.cvl-vsub::-webkit-scrollbar { width: 4px; }
+.cvl-vsub::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.22); border-radius: 999px; }
+.cvl-vsub::-webkit-scrollbar-track { background: transparent; }
+/* [CVL-WHO v5] hiệu ứng nhạt dần ở đáy panel khi còn chữ chưa cuộn tới (mobile
+   ẩn thanh cuộn → cần gợi ý “còn nội dung bên dưới”); JS bật/tắt theo overflow
+   + vị trí cuộn, tự ẩn khi cuộn tới đáy. Vị trí khớp viền panel (cùng clamp). */
+.cvl-vsub-fade {
+    position: absolute; z-index: 5; pointer-events: none; opacity: 0; transition: opacity 0.18s;
+    left: clamp(10px, 2.19cqw, 14px); right: clamp(10px, 2.19cqw, 14px); bottom: clamp(9px, 1.88cqw, 12px);
+    height: clamp(16px, 3.44cqw, 22px);
+    border-radius: 0 0 clamp(12px, 2.5cqw, 16px) clamp(12px, 2.5cqw, 16px);
+    background: linear-gradient(180deg, rgba(15, 23, 42, 0) 0%, rgba(15, 23, 42, 0.82) 100%);
 }
 .cvl-vjp { margin: 0; font-size: 17px; font-weight: 700; line-height: 1.4; text-shadow: 0 1px 6px rgba(0, 0, 0, 0.55); }
 .cvl-vvi { margin: 4px 0 0 0; font-size: 12.5px; font-weight: 500; line-height: 1.45; opacity: 0.92; }
@@ -21571,6 +21591,7 @@ table.ws-hist td { padding: 10px; border-bottom: 1px solid #f1f5f9; color: #3341
                 <p class="cvl-vjp" id="cvlVideoJp"></p>
                 <p class="cvl-vvi" id="cvlVideoVi"></p>
             </div>
+            <i class="cvl-vsub-fade" id="cvlSubFade" aria-hidden="true"></i>
             <!-- [CVL-WHO] unit nhân vật đang nói: chân dung nửa người + nameplate
                  (cả hai nằm TRONG .cvl-vwho) nổi TRÊN .cvl-vsub và .cvl-vshade
                  (z-index 6) — chân dung không còn nằm sau panel phụ đề; khi đổi
@@ -42166,6 +42187,7 @@ function cvlSceneChipKey(ev) {
    chiều cao panel thay đổi → đo lại cả chỗ chip lẫn độ nâng chân dung đang show */
 window.addEventListener('resize', function () {
     cvlSceneChipCap();
+    cvlSubFadeSync();   /* [CVL-WHO v5] panel cap theo % sân khấu → resize đổi chỗ tràn */
     const w = document.getElementById('cvlVideoWho');
     if (w && w.classList.contains('show') && w.dataset.who &&
         !document.getElementById('cvlVideoView').classList.contains('hidden')) cvlWhoLift(w);
@@ -42237,6 +42259,17 @@ function cvlSetWhoPop(whoKey, c) {
         apply();
     }
 }
+/* [CVL-WHO v5] panel phụ đề cap 1/3 sân khấu + cuộn ngầm: bật/tắt hiệu ứng
+   nhạt dần ở đáy panel — chỉ hiện khi CÒN chữ chưa cuộn tới (mobile ẩn thanh
+   cuộn), tự ẩn khi đã cuộn tới đáy hoặc không tràn. */
+function cvlSubFadeSync() {
+    const sub = document.querySelector('#cvlVideoView .cvl-vsub');
+    const fade = document.getElementById('cvlSubFade');
+    if (!sub || !fade) return;
+    const more = sub.scrollHeight > sub.clientHeight + 2;
+    const atBottom = sub.scrollTop + sub.clientHeight >= sub.scrollHeight - 4;
+    fade.style.opacity = (more && !atBottom) ? '1' : '0';
+}
 function cvlVideoRender() {
     const d = cvlData(); if (!d) return;
     const st = window.cvlVideo, L = d.lines[st.i];
@@ -42256,6 +42289,13 @@ function cvlVideoRender() {
     const wdot = document.getElementById('cvlVideoWhoDot'); if (wdot) wdot.style.background = c.color || '#e8991d';
     document.getElementById('cvlVideoJp').textContent = L.jp;
     document.getElementById('cvlVideoVi').textContent = L.vi;
+    const subEl = document.querySelector('#cvlVideoView .cvl-vsub');   /* [CVL-WHO v5] cap 1/3 + cuộn ngầm */
+    if (subEl) {
+        subEl.scrollTop = 0;   /* câu mới → cuộn về đầu panel */
+        if (!subEl._fadeInit) { subEl._fadeInit = 1; subEl.addEventListener('scroll', cvlSubFadeSync); }
+        cvlSubFadeSync();
+        setTimeout(cvlSubFadeSync, 400);   /* font Nhật swap xong mới đủ cao — đo lại */
+    }
     document.getElementById('cvlVideoCount').textContent = (st.i + 1) + ' / ' + d.lines.length;
     document.getElementById('cvlVideoProgFill').style.width = Math.round(((st.i + 1) / d.lines.length) * 100) + '%';
     cvlSetWhoPop(L.who, c);   /* [CVL-WHO] gọi SAU khi text phụ đề đã vào → đo đúng chiều cao panel để nâng chân dung */
