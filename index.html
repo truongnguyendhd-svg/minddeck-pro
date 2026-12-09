@@ -17643,15 +17643,17 @@ body.conv-mode #conversationPage { padding-top: calc(10px + env(safe-area-inset-
     /* sáng hơn theo yêu cầu: đứng TRÊN .cvl-vshade/.cvl-vsub (không bị che)
        cộng thêm filter brightness */
     filter: drop-shadow(0 14px 24px rgba(15, 23, 42, 0.42)) brightness(1.1);
-    -webkit-mask-image: linear-gradient(180deg, #000 78%, transparent 100%);
-    mask-image: linear-gradient(180deg, #000 78%, transparent 100%);
+    -webkit-mask-image: linear-gradient(180deg, #000 88%, transparent 100%);
+    mask-image: linear-gradient(180deg, #000 88%, transparent 100%);
 }
 .cvl-vwho.pos-left .cvl-vpop { left: 4%; }
 .cvl-vwho.pos-center .cvl-vpop { left: 50%; translate: -50% 0; }
 .cvl-vwho.pos-right .cvl-vpop { left: auto; right: 4%; }
 .cvl-vwhoname {
-    /* nameplate đeo ngang ngực nhân vật — đi cùng chân dung tới mọi vị trí */
-    position: absolute; top: 36%; left: 4%; display: inline-flex; align-items: center; gap: 7px;
+    /* [SỬA USER] nameplate đứng ở CHÂN ảnh chân dung (không đeo ngang cằm/ngực
+       lơ lửng nữa): neo sát đáy unit = đáy ảnh chân dung, đi cùng chân dung
+       tới mọi vị trí trái/giữa/phải như biển tên dưới chân nhân vật */
+    position: absolute; bottom: 6px; left: 4%; display: inline-flex; align-items: center; gap: 7px;
     max-width: 64%; padding: 5px 13px; border-radius: 999px;
     background: rgba(15, 23, 42, 0.82); border: 1px solid rgba(255, 255, 255, 0.22);
     color: #ffffff; font-size: 11.5px; font-weight: 800; letter-spacing: 0.2px; white-space: nowrap;
@@ -17664,7 +17666,7 @@ body.conv-mode #conversationPage { padding-top: calc(10px + env(safe-area-inset-
 .cvl-vwho.pos-left .cvl-vwhoname { left: 4%; }
 .cvl-vwho.pos-center .cvl-vwhoname { left: 50%; translate: -50% 0; }
 .cvl-vwho.pos-right .cvl-vwhoname { left: auto; right: 4%; }
-.cvl-vwho.nameonly .cvl-vwhoname { top: auto; bottom: 10px; left: 50%; right: auto; translate: -50% 0; max-width: 92%; }
+.cvl-vwho.nameonly .cvl-vwhoname { bottom: 0; left: 50%; right: auto; translate: -50% 0; max-width: 92%; }
 .cvl-vwho.show { animation: cvlPopIn 0.42s cubic-bezier(0.18, 0.9, 0.32, 1.14) forwards; }
 .cvl-vwho.out { animation: cvlPopOut 0.2s ease forwards; }
 @keyframes cvlPopIn {
@@ -17677,7 +17679,7 @@ body.conv-mode #conversationPage { padding-top: calc(10px + env(safe-area-inset-
 }
 @media (max-width: 480px) {
     .cvl-vwho { height: 62%; }
-    .cvl-vwho .cvl-vwhoname { top: 38%; max-width: 74%; }
+    .cvl-vwho .cvl-vwhoname { max-width: 74%; }
 }
 @media (prefers-reduced-motion: reduce) {
     .cvl-vwho.show { animation: cvlPopIn 0.01s forwards; }
@@ -42128,33 +42130,35 @@ function cvlSceneChipKey(ev) {
     if (ev && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); cvlSceneChipToggle(); }
 }
 window.addEventListener('resize', cvlSceneChipCap);
-/* [CVL-WHO] nâng unit chân dung (chân dung + nameplate đi cùng nhau): phần
-   thân rõ nét luôn nằm TRÊN mép panel phụ đề để không che chữ — chỉ đuôi mờ
-   (mask fade đáy chân dung) được đè nhẹ lên panel; phụ đề mỗi câu cao khác
-   nhau nên đo lại mỗi câu. */
+/* [CVL-WHO] nâng unit chân dung (chân dung + nameplate neo ở CHÂN chân dung
+   đi cùng nhau): đáy nameplate luôn CAO hơn mép TRÊN panel phụ đề ~4px —
+   nhân vật + biển tên đứng TRÊN panel, không che chữ phụ đề; phụ đề mỗi câu
+   cao khác nhau nên đo lại mỗi câu. */
 function cvlWhoLift(el) {
     const stg = document.querySelector('#cvlVideoView .cvl-vstage');
     const sub = document.querySelector('#cvlVideoView .cvl-vsub');
     let lift = 0;
     if (stg && sub && sub.offsetHeight > 4) {
         if (el.classList.contains('nameonly')) {
+            el.style.height = '';
             lift = sub.offsetHeight + 26;   /* 'all': nameplate lơ lửng ngay trên mép phụ đề */
         } else {
             const sr = stg.getBoundingClientRect();
             const hPct = window.matchMedia('(max-width: 480px)').matches ? 0.62 : 0.58;
-            let pH = hPct * sr.height;                     /* cao chân dung theo CSS */
-            let need = (sub.offsetHeight + 16) - 0.06 * pH; /* đuôi mờ (~6% đáy) đè lên panel */
-            const cap = Math.round(sr.height - pH - 8);     /* chân dung không vượt đỉnh sân khấu */
-            if (need > cap && cap >= 0) {
-                /* phụ đề quá cao (mobile, text dài) → thu nhỏ chân dung để phần thân
-                   rõ nét vẫn nằm TRÊN mép phụ đề, không che chữ */
-                pH = Math.max(Math.round(0.3 * sr.height), Math.min(pH, (sr.height - sub.offsetHeight - 24) / 0.94));
-                need = (sub.offsetHeight + 16) - 0.06 * pH;
+            let pH = hPct * sr.height;                  /* cao chân dung theo CSS */
+            /* nameplate ở CHÂN chân dung (bottom: 6px trong unit) → nâng unit để
+               đáy nameplate cao hơn mép trên panel (12 + subH) đúng 4px */
+            const target = sub.offsetHeight + 10;
+            const maxLift = Math.round(sr.height - pH - 8);   /* đầu nhân vật không vượt đỉnh sân khấu */
+            if (target > maxLift && maxLift >= 0) {
+                /* phụ đề quá cao (mobile, text dài) → thu nhỏ chân dung để nameplate
+                   ở chân vẫn nằm trên mép panel, không che chữ */
+                pH = Math.max(Math.round(0.3 * sr.height), Math.min(pH, Math.round(sr.height - target - 8)));
                 el.style.height = Math.round(pH) + 'px';
             } else {
-                el.style.height = '';                       /* dùng độ cao mặc định 58%/62% theo CSS */
+                el.style.height = '';                    /* dùng độ cao mặc định 58%/62% theo CSS */
             }
-            if (need > 0) lift = Math.min(Math.ceil(need), Math.max(0, Math.round(sr.height - pH - 8)));
+            lift = Math.max(0, Math.min(target, Math.round(sr.height - pH - 8)));
         }
     }
     el.style.bottom = lift > 0 ? lift + 'px' : '0px';
