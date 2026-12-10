@@ -21561,7 +21561,7 @@ table.ws-hist td { padding: 10px; border-bottom: 1px solid #f1f5f9; color: #3341
      localStorage minddeck_conv_task_<uid> (JS cvlCompleteTask). ================= -->
 <div class="cvl-page hidden" id="cvlLessonPage">
     <div class="cvl-hero">
-        <img class="cvl-hero-img" id="cvlHeroImg" src="assets/img/conv-daily-01.jpg" alt="Ảnh minh hoạ bài hội thoại" decoding="async" width="1152" height="864">
+        <img class="cvl-hero-img" id="cvlHeroImg" src="assets/img/conv-daily-01.jpg?v=20261210" alt="Ảnh minh hoạ bài hội thoại" decoding="async" width="1152" height="864">
         <div class="cvl-hero-shade"></div>
         <button type="button" class="cvl-hero-close" onclick="cvlBackToTopic()" aria-label="Đóng bài học, về danh sách bài" title="Đóng bài học"><span class="material-symbols-outlined">close</span></button>
         <div class="cvl-hero-text">
@@ -42034,6 +42034,17 @@ function cvlStopAuto() {
     Array.prototype.forEach.call(document.querySelectorAll('#cvlChatBody .cvl-bubble.say'), function (b) { b.classList.remove('say'); });
 }
 
+/* [CVL-WHO v8 — CACHE BUST] vercel.json cache /assets/ 1 NĂM immutable → khi
+   thay ảnh CÙNG đường dẫn (như đợt thay 35 ảnh nền scenery), trình duyệt vẫn
+   dùng ảnh CŨ trong cache HTTP và không bao giờ hỏi lại server. Fix: mọi ảnh
+   màn hội thoại được gắn hậu tố ?v=CVL_IMG_VER — URL mới = tải mới NGAY lập
+   tức (index.html không bị cache dài nên HTML mới tới user trước, ảnh theo sau).
+   ⚠ MỖI LẦN THAY ẢNH TRONG assets/img → TĂNG CVL_IMG_VER (vd '20261211')! */
+var CVL_IMG_VER = '20261210';
+function cvlImgV(url) {
+    return (url && url.indexOf('assets/img/') === 0) ? url + '?v=' + CVL_IMG_VER : url;
+}
+
 /* ---------- Mở bài học: gắn dữ liệu lên màn chi tiết ---------- */
 function cvlOpenLesson(topicId, lessonId) {
     const o = (CONV_LESSONS[topicId] || []).find(function (x) { return x.id === lessonId; });
@@ -42045,7 +42056,7 @@ function cvlOpenLesson(topicId, lessonId) {
     const topic = CONV_TOPICS.find(function (x) { return x.id === topicId; });
     window.cvlState.topicId = topicId; window.cvlState.lessonId = lessonId;
     const heroImg = document.getElementById('cvlHeroImg');
-    heroImg.src = d.hero; heroImg.alt = 'Ảnh minh hoạ bài ' + o.name;
+    heroImg.src = cvlImgV(d.hero); heroImg.alt = 'Ảnh minh hoạ bài ' + o.name;   /* [CVL-WHO v8] bust cache ảnh hero */
     document.getElementById('cvlHeroTitle').textContent = o.name;
     document.getElementById('cvlHeroJp').textContent = o.jp;
     document.getElementById('cvlHeroTag').textContent = d.tag;
@@ -42252,7 +42263,7 @@ function cvlSetWhoPop(whoKey, c) {
         el.classList.remove('out');
         el.dataset.who = whoKey;
         el.className = 'cvl-vwho' + (src ? ' pos-' + (CVL_WHO_POS[whoKey] || 'center') : ' nameonly pos-center');
-        if (src) { img.src = src; img.alt = 'Chân dung ' + ((c || {}).jp || whoKey); }
+        if (src) { img.src = cvlImgV(src); img.alt = 'Chân dung ' + ((c || {}).jp || whoKey); }   /* [CVL-WHO v8] bust cache chân dung */
         cvlWhoLift(el);                    /* nâng chân dung khỏi khối phụ đề nếu text dài */
         void el.offsetWidth;               /* ép reset animation rồi bật lại */
         el.classList.add('show');
@@ -42282,7 +42293,8 @@ function cvlVideoRender() {
     const st = window.cvlVideo, L = d.lines[st.i];
     const sc = d.scenes.find(function (s) { return st.i >= s.from && st.i <= s.to; }) || d.scenes[d.scenes.length - 1];
     const img = document.getElementById('cvlVideoImg');
-    if (img.getAttribute('src') !== sc.img) img.src = sc.img;
+    const scUrl = cvlImgV(sc.img);   /* [CVL-WHO v8] bust cache ảnh cảnh — so sánh URL đã gắn ?v= để không reload cùng ảnh */
+    if (img.getAttribute('src') !== scUrl) img.src = scUrl;
     img.alt = 'Cảnh phim minh hoạ: ' + sc.label;
     const vsc = document.getElementById('cvlVideoScene');
     if (vsc.textContent !== sc.label) {   /* sang cảnh mới → chip reset về 1 dòng */
