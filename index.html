@@ -17694,6 +17694,9 @@ body.conv-mode #conversationPage { padding-top: calc(10px + env(safe-area-inset-
     /* sáng hơn theo yêu cầu: đứng TRÊN .cvl-vshade/.cvl-vsub (không bị che)
        cộng thêm filter brightness */
     filter: drop-shadow(0 14px 24px rgba(15, 23, 42, 0.42)) brightness(1.1);
+    /* [CVL-WHO v9] fade mượt khi ảnh mới load xong bật lại từ opacity 0
+       (tránh nhảy ảnh đột ngột sau lúc chờ tải) */
+    transition: opacity 0.18s ease;
     -webkit-mask-image: linear-gradient(180deg, #000 88%, transparent 100%);
     mask-image: linear-gradient(180deg, #000 88%, transparent 100%);
 }
@@ -42023,6 +42026,7 @@ function cvlShowView(name) {
     });
     document.body.classList.add('conv-mode');
     window.scrollTo(0, 0);
+    if (name === 'video') cvlPreloadVideoImgs();   /* [CVL-WHO v9 — SỬA USER] vào xem video: tải TRƯỚC chân dung + cảnh (sau khi view đã hiện để ảnh trong DOM được fetch ngay) */
 }
 function cvlStopAuto() {
     const st = window.cvlAuto;
@@ -42043,6 +42047,36 @@ function cvlStopAuto() {
 var CVL_IMG_VER = '20261210';
 function cvlImgV(url) {
     return (url && url.indexOf('assets/img/') === 0) ? url + '?v=' + CVL_IMG_VER : url;
+}
+/* [CVL-WHO v9 — SỬA USER] vào màn 'Xem video' → TẢI TRƯỚC ảnh chân dung của
+   mọi nhân vật nói trong bài (theo thứ tự xuất hiện — người nói câu đầu về
+   trước), sau đó tới 2 ảnh cảnh: đổi câu là chân dung bật SẴN NGAY.
+   Quan trọng: ảnh phải nằm TRONG DOM (holder ẩn trong #cvlVideoView) — dùng
+   new Image() tách rời thì Chromium KHÔNG tái dùng resource cho <img> hiển
+   thị sau đó (đã kiểm chứng thực nghiệm: phải tải lại → mất tác dụng preload).
+   Mỗi bài chỉ giữ ảnh của chính bài đó (đổi bài → dọn holder). */
+function cvlPreloadVideoImgs() {
+    const d = cvlData(); if (!d) return;
+    const stage = document.getElementById('cvlVideoView'); if (!stage) return;
+    let holder = document.getElementById('cvlPreloadHolder');
+    if (!holder) {
+        holder = document.createElement('div');
+        holder.id = 'cvlPreloadHolder'; holder.setAttribute('aria-hidden', 'true');
+        holder.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden;visibility:hidden;pointer-events:none;';
+        stage.appendChild(holder);
+    }
+    const lid = window.cvlState.lessonId;
+    if (holder.dataset.lesson !== lid) { holder.textContent = ''; holder.dataset.lesson = lid; }   /* đổi bài → dọn ảnh bài cũ */
+    const seen = {};
+    Array.prototype.forEach.call(holder.children, function (im) { seen[im.getAttribute('src')] = 1; });
+    d.lines.forEach(function (L) {
+        const w = cvlImgV(CVL_WHO_IMG[L.who] || '');
+        if (w && !seen[w]) { seen[w] = 1; const im = document.createElement('img'); im.decoding = 'async'; im.src = w; holder.appendChild(im); }
+    });
+    (d.scenes || []).forEach(function (s) {
+        const u = cvlImgV(s.img);
+        if (!seen[u]) { seen[u] = 1; const im = document.createElement('img'); im.decoding = 'async'; im.src = u; holder.appendChild(im); }
+    });
 }
 
 /* ---------- Mở bài học: gắn dữ liệu lên màn chi tiết ---------- */
@@ -42263,7 +42297,22 @@ function cvlSetWhoPop(whoKey, c) {
         el.classList.remove('out');
         el.dataset.who = whoKey;
         el.className = 'cvl-vwho' + (src ? ' pos-' + (CVL_WHO_POS[whoKey] || 'center') : ' nameonly pos-center');
-        if (src) { img.src = cvlImgV(src); img.alt = 'Chân dung ' + ((c || {}).jp || whoKey); }   /* [CVL-WHO v8] bust cache chân dung */
+        if (src) {
+            const url = cvlImgV(src);
+            img.alt = 'Chân dung ' + ((c || {}).jp || whoKey);
+            /* [CVL-WHO v9 — SỬA USER] đổi nhân vật: <img> GIỮ NGUYÊN ảnh cũ cho
+               tới khi ảnh mới tải xong — phải ẨN NGAY để không hiện nhầm chân
+               dung nhân vật khác; chỉ mờ dần hiện lại khi ảnh MỚI load xong
+               (dataset.loaded = url đã xác nhận); lỗi mạng → giữ ẩn, nameplate
+               vẫn chỉ đúng người đang nói. Gán onload TRƯỚC src (kể cả URL trùng
+               cũng phát load → không kẹt ẩn). */
+            if (img.dataset.loaded !== url) {
+                img.style.opacity = '0';
+                img.onload = function () { img.dataset.loaded = url; img.style.opacity = ''; };
+                img.onerror = function () { img.dataset.loaded = ''; img.style.opacity = '0'; };
+            } else { img.style.opacity = ''; }
+            img.src = url;
+        }
         cvlWhoLift(el);                    /* nâng chân dung khỏi khối phụ đề nếu text dài */
         void el.offsetWidth;               /* ép reset animation rồi bật lại */
         el.classList.add('show');
