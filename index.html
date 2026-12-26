@@ -12276,9 +12276,14 @@ body.modal-open-lock {
     margin-bottom: 0 !important; 
 }
 /* Hết================= TẮT HIỆU ỨNG NHẢY CỦA NÚT DƯỚI ĐỂ ÉP SÁT THẺ ================= */
-/* ================= TOAST V3 — KÍNH VUÔNG VỨC NHƯ LOGIN-BOX + KHÔNG TỰ ẨN =================
+/* ================= TOAST V4 — KÍNH VUÔNG VỨC NHƯ LOGIN-BOX + TỰ TẮT 10 GIÂY =================
    (sửa user: 'toast không tự ẩn đi, phải bấm nút X mới biến mất hoặc khi có
    toast mới'; 'các toast thiết kế vuông vức, viền kính giống như login box')
+   🟢 [TOAST V4 — sửa user 'chỉnh lại thời gian hiển thị các toast, khi có
+   toast mới thì tự đóng toast cũ, nếu không có toast mới thì thời gian hiển
+   thị là 10s']: toast giờ TỰ TRƯỢT LÊN TẮT sau đúng 10 GIÂY (timer JS
+   dismissToast — không phải CSS); 2 hành vi cũ giữ nguyên: nút X tắt ngay,
+   toast mới đến thì tự đóng toast cũ. Style kính không đổi.
    + VUÔNG VỨC: border-radius 0 — bỏ pill 50px (line 549) lẫn bo 16px bản cũ.
    + VIỀN KÍNH LOGIN-BOX: viền 1px trắng 0.45 + CẠNH TRÊN sáng 0.70, bóng ấm
      0 18px 42px rgba(120,90,60,0.20) — y hệt công thức .login-box (line 16192).
@@ -12326,7 +12331,8 @@ body.modal-open-lock {
     color: #ffffff !important;
 }
 
-/* NÚT X VUÔNG VỨC — toast chỉ biến mất khi bấm X (hoặc khi toast mới thay thế) */
+/* NÚT X VUÔNG VỨC — toast tắt khi bấm X / khi toast mới thay / tự tắt sau
+   10 giây [TOAST V4] */
 .toast-close {
     flex-shrink: 0;
     width: 30px;
@@ -27609,15 +27615,25 @@ function hideLoading() {
         el.style.display = 'none'; 
     }
 }
+/* 🟢 [TOAST V4 — hàm tắt toast DUY NHẤT cho cả 3 đường: nút X, TIMER TỰ TẮT
+   10 GIÂY (V4), toast mới thay toast cũ]: clear timer đang treo trên element
+   (nếu còn — tránh trượt kép khi toast bị thay/xóa sớm), guard .hide để gọi
+   2 lần vô hại, trượt .hide rồi remove DOM sau 300ms như hiệu ứng cũ. */
+function dismissToast(t) {
+    if (t.__mdToastTimer) { clearTimeout(t.__mdToastTimer); t.__mdToastTimer = null; }
+    if (t.classList.contains('hide')) return;
+    t.classList.add('hide');
+    setTimeout(function() { t.remove(); }, 300);
+}
 function showToast(msg) { 
     const c = document.getElementById('toast-container'); 
 
-    // [TOAST V3] TOAST MỚI THAY TOAST CŨ: mọi toast đang hiển thị (nếu có)
-    // lập tức trượt lên biến mất — theo yêu cầu 'toast chỉ biến mất khi bấm X
-    // hoặc khi có toast mới' (bỏ hẳn timer tự ẩn 3 giây của bản cũ).
+    // [TOAST V4] TOAST MỚI THAY TOAST CŨ (giữ nguyên yêu cầu bản trước): mọi
+    // toast đang hiển thị (nếu có) lập tức trượt lên biến mất — theo yêu cầu
+    // 'khi có toast mới thì tự đóng toast cũ' (bản V3: 'toast chỉ biến mất khi
+    // bấm X hoặc khi có toast mới').
     Array.prototype.forEach.call(c.querySelectorAll('.toast:not(.hide)'), function(oldToast) {
-        oldToast.classList.add('hide');
-        setTimeout(function() { oldToast.remove(); }, 300);
+        dismissToast(oldToast);
     });
 
     const t = document.createElement('div'); 
@@ -27634,11 +27650,22 @@ function showToast(msg) {
         </button>
     `; 
 
-    // CHỈ BẤM X mới ẩn toast: chạy hiệu ứng trượt lên rồi đợi 300ms mới xóa DOM
+    // CHỈ BẤM X vẫn tắt NGAY như cũ (dismissToast dùng chung — qua nút X,
+    // timer 10s, hay toast mới thay đều một hiệu ứng trượt duy nhất)
     t.querySelector('.toast-close').addEventListener('click', function() {
-        t.classList.add('hide');
-        setTimeout(function() { t.remove(); }, 300);
+        dismissToast(t);
     });
+
+    // 🟢 [TOAST V4 — sửa user 'chỉnh lại thời gian hiển thị các toast, khi
+    // có toast mới thì tự đóng toast cũ, nếu không có toast mới thì thời
+    // gian hiển thị là 10s'] TIMER TỰ TẮT 10 GIÂY: không có toast mới đến thay
+    // thế thì toast tự trượt lên sau đúng 10s (bản V3 theo yêu cầu cũ không
+    // có timer — chỉ bấm X / toast mới; nay thêm hẹn giờ trở lại nhưng 10s
+    // thay vì 3s cũ). Toast mới xuất hiện TRƯỚC 10s vẫn thay toast này như
+    // khối trên (dismissToast clear timer của toast cũ — không trượt kép,
+    // không leak timer); timer lưu trên chính element nên toast bị remove
+    // thì timer mục tiêu cũng mất theo, GC dọn sạch.
+    t.__mdToastTimer = setTimeout(function() { dismissToast(t); }, 10000);
 
     // Dùng prepend() + column-reverse: toast mới nhất luôn hiện sát mép đáy màn
     c.prepend(t); 
@@ -30827,9 +30854,19 @@ function renderBoostCard() {
         // 🟢 PATCH v9: Revert về hardcode /3 (luôn 3 chặng)
         // 🟢 THIẾT KẾ MỚI (Task 26): bỏ chữ THẺ — chỉ còn "n/total" đứng GIỮA header
         // (2 bên flex:1); THOÁT = icon logout TRÒN 28px (giống avatar footer) sát mép phải.
+        // 🟢 [HEADER STAGE ICON — sửa user 'Thay chữ "CHẶNG" ở #boostArea >
+        //    div.boost-header > div:nth-child(1) bằng icon thích hợp']: bỏ chữ
+        //    CHẶNG — thay bằng icon cờ đích ca-rô sports_score (Material Symbols,
+        //    font icon app đã nạp sẵn, precedent icon close nút THOÁT cũng 18px)
+        //    + số chặng n/3 bên cạnh; div chuyển display:flex align-center gap 5px
+        //    cho icon + số thẳng hàng; icon KHÔNG đặt color riêng → inherit màu
+        //    của div (tông sáng #1d1d1f inline / tông tối rule !important #1e293b
+        //    đè div — 2 tông tự khớp như chữ cũ); title 'Chặng' giữ tooltip;
+        //    aria-hidden vì số n/3 đã nói đủ ý.
         document.querySelector('.boost-header').innerHTML = `
-            <div style="flex: 1; color: #1d1d1f; font-size: 14px; font-weight: 800;">
-                CHẶNG ${boostState.currentRound}/3
+            <div style="flex: 1; color: #1d1d1f; font-size: 14px; font-weight: 800; display: flex; align-items: center; gap: 5px;">
+                <span class="material-symbols-outlined" style="font-size: 18px;" title="Chặng" aria-hidden="true">sports_score</span>
+                <span>${boostState.currentRound}/3</span>
             </div>
             <div style="color: #1d1d1f; font-weight: 700; font-size: 14px;"><span style="font-weight: 900;">${currentInRound}/${totalInRound}</span></div>
             <div style="flex: 1; display: flex; justify-content: flex-end;">
